@@ -28,11 +28,23 @@ public class NameNormalizerTests
     [InlineData("", "")]
     [InlineData("   ", "")]
     [InlineData("---", "")]
+    [InlineData("Adanalı", "adanali")]
+    [InlineData("Kadıoğlu", "kadioglu")]
+    [InlineData("İstanbul", "istanbul")]
     [InlineData("أيمن الظواهري", "ايمن الظواهري")]
     [InlineData("مُحَمَّد", "محمد")]
     [InlineData("Ким Чен Ын", "ким чен ын")]
     [InlineData("金正恩", "金正恩")]
     public void Normalize_folds_case_diacritics_punctuation_and_whitespace(string input, string expected)
+        => Assert.Equal(expected, NameNormalizer.Normalize(input));
+
+    [Theory]
+    [InlineData("Ayman \uD800 Zawahiri", "ayman zawahiri")]
+    [InlineData("\uDC00Nunez", "nunez")]
+    [InlineData("Zawahiri\uD800", "zawahiri")]
+    [InlineData("\uD800", "")]
+    [InlineData("John😀Smith", "john smith")]
+    public void Normalize_drops_unpaired_surrogates_and_astral_symbols_without_throwing(string input, string expected)
         => Assert.Equal(expected, NameNormalizer.Normalize(input));
 
     [Fact]

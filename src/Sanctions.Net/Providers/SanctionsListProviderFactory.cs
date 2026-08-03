@@ -8,8 +8,14 @@ public static class SanctionsListProviderFactory
     /// <summary>Creates the provider for <paramref name="source"/>, honouring URL overrides in <paramref name="options"/>.</summary>
     public static ISanctionsListProvider Create(ListSource source, HttpClient httpClient, ScreeningOptions options) => source switch
     {
-        ListSource.OfacSdn => new OfacSdnProvider(httpClient, options.OfacSdnUrl ?? SanctionsListUrls.OfacSdn),
-        ListSource.OfacConsolidated => new OfacConsolidatedProvider(httpClient, options.OfacConsolidatedUrl ?? SanctionsListUrls.OfacConsolidated),
+        ListSource.OfacSdn => new OfacSdnProvider(
+            httpClient,
+            options.OfacSdnUrl ?? SanctionsListUrls.OfacSdn,
+            options.OfacSdnAltUrl ?? SanctionsListUrls.OfacSdnAlt),
+        ListSource.OfacConsolidated => new OfacConsolidatedProvider(
+            httpClient,
+            options.OfacConsolidatedUrl ?? SanctionsListUrls.OfacConsolidated,
+            options.OfacConsolidatedAltUrl ?? SanctionsListUrls.OfacConsolidatedAlt),
         ListSource.UnConsolidated => new UnConsolidatedProvider(httpClient, options.UnConsolidatedUrl ?? SanctionsListUrls.UnConsolidated),
         ListSource.EuConsolidated => new EuConsolidatedProvider(httpClient, options.EuConsolidatedUrl ?? SanctionsListUrls.EuConsolidated),
         _ => throw new ArgumentOutOfRangeException(nameof(source), source, null),

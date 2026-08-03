@@ -29,8 +29,14 @@ public sealed class ScreeningOptions
     /// <summary>Override for the OFAC SDN feed URL.</summary>
     public string? OfacSdnUrl { get; init; }
 
+    /// <summary>Override for the OFAC SDN alternate names (ALT.CSV) feed URL.</summary>
+    public string? OfacSdnAltUrl { get; init; }
+
     /// <summary>Override for the OFAC Consolidated (non-SDN) feed URL.</summary>
     public string? OfacConsolidatedUrl { get; init; }
+
+    /// <summary>Override for the OFAC Consolidated alternate names (CONS_ALT.CSV) feed URL.</summary>
+    public string? OfacConsolidatedAltUrl { get; init; }
 
     /// <summary>Override for the UN Consolidated feed URL.</summary>
     public string? UnConsolidatedUrl { get; init; }

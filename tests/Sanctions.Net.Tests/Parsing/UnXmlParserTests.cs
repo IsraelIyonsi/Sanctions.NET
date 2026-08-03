@@ -4,6 +4,15 @@ namespace Sanctions.Net.Tests.Parsing;
 
 public class UnXmlParserTests
 {
+    [Fact]
+    public void Rejects_documents_containing_dtds()
+    {
+        const string xmlWithDtd = "<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY e \"v\">]><CONSOLIDATED_LIST></CONSOLIDATED_LIST>";
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(xmlWithDtd));
+
+        Assert.Throws<System.Xml.XmlException>(() => new UnXmlParser().Parse(stream, ListSource.UnConsolidated));
+    }
+
     private static SanctionsList ParseFixture()
     {
         using var stream = TestFixtures.OpenRead(TestFixtures.UnConsolidatedSample);

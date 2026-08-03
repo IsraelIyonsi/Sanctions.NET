@@ -25,12 +25,16 @@ Each `ScreeningMatch` carries `ListSource`, `MatchedName`, `Score` (0-100), `Ent
 
 | List | Format | Default URL | Update cadence |
 |---|---|---|---|
-| OFAC SDN | CSV | `https://www.treasury.gov/ofac/downloads/sdn.csv` | As designations are made, often several times a week |
-| OFAC Consolidated (non-SDN) | CSV | `https://www.treasury.gov/ofac/downloads/consolidated/cons_prim.csv` | Same cadence as SDN actions |
+| OFAC SDN | CSV | `https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV` | As designations are made, often several times a week |
+| OFAC SDN alternate names | CSV | `https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/ALT.CSV` | Published alongside SDN.CSV |
+| OFAC Consolidated (non-SDN) | CSV | `https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/CONS_PRIM.CSV` | Same cadence as SDN actions |
+| OFAC Consolidated alternate names | CSV | `https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/CONS_ALT.CSV` | Published alongside CONS_PRIM.CSV |
 | UN Security Council Consolidated | XML | `https://scsanctions.un.org/resources/xml/en/consolidated.xml` | When sanctions committees list or delist |
 | EU Consolidated Financial Sanctions | XML | `https://webgate.ec.europa.eu/fsd/fsf/public/files/xmlFullSanctionsList_1_1/content?token=...` | Regenerated whenever EU restrictive measures change |
 
-The EU default URL uses the public shared token. If your organisation is registered with DG FISMA, plug in your own tokenised URL:
+OFAC URLs point at the official Sanctions List Service (the retired `treasury.gov/ofac/downloads` paths only work through a courtesy redirect). The OFAC providers download both the primary file and the alternate names (ALT) file and join the alternate names onto each entity by entity number, so aliases come from the canonical ALT feed, not just the `a.k.a.` fragments in the remarks column.
+
+The UN URL currently serves the legacy consolidated schema (the feed redirects to `consolidatedLegacyByPRN.xml`); the parser targets that schema. The EU default URL uses the DG FISMA public shared token, verified working against the live feed. If your organisation is registered with DG FISMA, plug in your own tokenised URL:
 
 ```csharp
 var options = new ScreeningOptions
@@ -39,9 +43,9 @@ var options = new ScreeningOptions
 };
 ```
 
-Every feed URL is overridable the same way (`OfacSdnUrl`, `OfacConsolidatedUrl`, `UnConsolidatedUrl`), which also makes internal mirrors easy.
+Every feed URL is overridable the same way (`OfacSdnUrl`, `OfacSdnAltUrl`, `OfacConsolidatedUrl`, `OfacConsolidatedAltUrl`, `UnConsolidatedUrl`), which also makes internal mirrors easy.
 
-Parsers are tolerant by design: malformed rows are skipped, never thrown on, and the counts are surfaced per list through `screener.ParseReports`.
+Parsers are tolerant at row level: malformed rows are skipped, never thrown on, and the counts are surfaced per list through `screener.ParseReports`. Failures fail loudly instead of silently screening nothing: a feed that cannot be downloaded, is larger than the 512 MB safety cap, or parses to zero entities throws a typed exception (`SanctionsListDownloadException`, `EmptySanctionsListException`) at construction or refresh time. Exception messages never include URL query strings, so EU tokens stay out of logs and error trackers.
 
 ## Matchers
 
@@ -78,6 +82,8 @@ var screener = await SanctionsScreener.CreateFromFilesAsync(new Dictionary<ListS
 });
 ```
 
+Offline mode takes one file per list, so OFAC aliases come from the remarks column only; the ALT join currently applies to downloaded mode. If you need full alias coverage offline, mirror the feeds internally and point the URL overrides at your mirror.
+
 `await screener.UpdateAsync()` refreshes from the original source in both modes (re-downloads, or re-reads the files) and swaps the index atomically, so in-flight `Screen` calls are never disrupted.
 
 `HttpClient` is injected via `ScreeningOptions.HttpClient`, so `IHttpClientFactory`-managed clients work naturally. Lists are downloaded once at startup and held in memory; screening itself never touches the network.
@@ -90,6 +96,7 @@ The default threshold is 85 (`ScreeningDefaults.DefaultThreshold`).
 - **90-95** suits high-volume payment screening where analysts review every hit and false positives are costly.
 - **100** means exact-after-normalization only (including reordering via token sort). Use it only when you accept missing misspellings.
 - Short queries deserve care: Jaro-Winkler rewards shared prefixes, so a single-token query can score in the high 80s against short list names. If you screen single tokens, consider a higher threshold or an exact/token-sort-only matcher set.
+- Query length is not capped by the library. If you screen user-supplied input in a server context, bound the input length at your API boundary before calling `Screen`.
 
 Screen both directions of doubt: a false negative is a regulatory breach, a false positive is an analyst review. Tune toward the cheaper failure.
 
@@ -101,8 +108,10 @@ Sanctions.NET is a screening aid, not legal or compliance advice. Matching a nam
 
 - Fuzzy date-of-birth matching to cut false positives on common names
 - PEP (politically exposed persons) feed support
-- Delta updates instead of full re-downloads
-- Phonetic matchers (Soundex/Metaphone) and candidate blocking for large-scale throughput
+- Delta updates with ETag / If-Modified-Since instead of full re-downloads
+- Phonetic matchers (Soundex/Metaphone) and candidate indexing/blocking for large-scale throughput
+- Codepoint-aware Jaro-Winkler and full-width (FormKD) folding for CJK inputs
+- ALT-file support in offline mode and `IAsyncDisposable`
 
 ## License
 

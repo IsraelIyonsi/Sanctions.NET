@@ -1,19 +1,30 @@
 namespace Sanctions.Net.Providers;
 
-/// <summary>Raised when a sanctions list feed cannot be downloaded.</summary>
+/// <summary>Raised when a sanctions list feed cannot be downloaded or read.</summary>
 public sealed class SanctionsListDownloadException : Exception
 {
-    /// <summary>Creates the exception for a failed download of <paramref name="source"/>.</summary>
-    public SanctionsListDownloadException(ListSource source, string url, Exception innerException)
-        : base($"Failed to download the {source} list from {url}.", innerException)
+    /// <summary>Creates the exception for a failed download of <paramref name="list"/>.</summary>
+    public SanctionsListDownloadException(ListSource list, string url, Exception innerException)
+        : base(BuildMessage(list, url), innerException)
     {
-        Source = source;
+        List = list;
+        Url = url;
+    }
+
+    /// <summary>Creates the exception with an explicit <paramref name="reason"/> instead of an inner exception.</summary>
+    public SanctionsListDownloadException(ListSource list, string url, string reason)
+        : base($"{BuildMessage(list, url)} {reason}")
+    {
+        List = list;
         Url = url;
     }
 
     /// <summary>The list that failed to download.</summary>
-    public new ListSource Source { get; }
+    public ListSource List { get; }
 
-    /// <summary>The URL that was requested.</summary>
+    /// <summary>The URL that was requested, including any query string.</summary>
     public string Url { get; }
+
+    private static string BuildMessage(ListSource list, string url)
+        => $"Failed to download the {list} list from {UrlSanitizer.StripQuery(url)}.";
 }

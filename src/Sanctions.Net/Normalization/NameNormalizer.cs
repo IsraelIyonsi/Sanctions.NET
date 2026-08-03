@@ -7,6 +7,8 @@ namespace Sanctions.Net.Normalization;
 public static class NameNormalizer
 {
     private const char TokenSeparator = ' ';
+    private const char HighSurrogateStart = '\uD800';
+    private const char LowSurrogateEnd = '\uDFFF';
     private static readonly char[] Apostrophes = ['\'', '’', 'ʼ', '`'];
 
     /// <summary>Lowercases, folds diacritics, strips punctuation and collapses whitespace.</summary>
@@ -17,7 +19,7 @@ public static class NameNormalizer
             return string.Empty;
         }
 
-        var decomposed = name.Normalize(NormalizationForm.FormD);
+        var decomposed = ScrubUnpairedSurrogates(name).Normalize(NormalizationForm.FormD);
         var builder = new StringBuilder(decomposed.Length);
 
         foreach (var ch in decomposed)
@@ -76,8 +78,40 @@ public static class NameNormalizer
         return string.Join(TokenSeparator, tokens);
     }
 
+    private static string ScrubUnpairedSurrogates(string name)
+    {
+        if (name.AsSpan().IndexOfAnyInRange(HighSurrogateStart, LowSurrogateEnd) < 0)
+        {
+            return name;
+        }
+
+        var builder = new StringBuilder(name.Length);
+
+        for (var i = 0; i < name.Length; i++)
+        {
+            var ch = name[i];
+
+            if (char.IsHighSurrogate(ch) && i + 1 < name.Length && char.IsLowSurrogate(name[i + 1]))
+            {
+                builder.Append(ch).Append(name[i + 1]);
+                i++;
+            }
+            else if (char.IsSurrogate(ch))
+            {
+                builder.Append(TokenSeparator);
+            }
+            else
+            {
+                builder.Append(ch);
+            }
+        }
+
+        return builder.ToString();
+    }
+
     private static string? FoldSpecial(char lower) => lower switch
     {
+        'ı' => "i",
         'ß' => "ss",
         'æ' => "ae",
         'œ' => "oe",

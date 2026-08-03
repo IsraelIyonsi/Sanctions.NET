@@ -8,9 +8,18 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
 
     public List<string> RequestedUrls { get; } = [];
 
+    public List<string> RequestedUserAgents { get; } = [];
+
     public FakeHttpMessageHandler Map(string url, byte[] body)
     {
         _responses[url] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
+
+        return this;
+    }
+
+    public FakeHttpMessageHandler Map(string url, HttpContent content)
+    {
+        _responses[url] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
 
         return this;
     }
@@ -26,9 +35,16 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
     {
         var url = request.RequestUri!.ToString();
         RequestedUrls.Add(url);
+        RequestedUserAgents.Add(request.Headers.UserAgent.ToString());
 
         return Task.FromResult(_responses.TryGetValue(url, out var factory)
             ? factory()
             : new HttpResponseMessage(HttpStatusCode.NotFound));
     }
+}
+
+public sealed class ThrowingHttpMessageHandler(Exception exception) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        => Task.FromException<HttpResponseMessage>(exception);
 }

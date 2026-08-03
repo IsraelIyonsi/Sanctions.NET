@@ -13,15 +13,37 @@
   <PropertyGroup>
     <PackageId>Sanctions.Net</PackageId>
     <Version>0.1.0</Version>
+    <Title>Sanctions.NET</Title>
     <Authors>Israel Iyonsi</Authors>
+    <Copyright>Copyright (c) 2026 Israel Iyonsi</Copyright>
     <Description>Sanctions name-screening for .NET against the OFAC SDN, OFAC Consolidated (non-SDN), UN Security Council and EU consolidated financial sanctions lists. Zero external dependencies, offline-capable, composable exact and fuzzy (Jaro-Winkler) matchers.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/IsraelIyonsi/Sanctions.Net</RepositoryUrl>
     <PackageProjectUrl>https://github.com/IsraelIyonsi/Sanctions.Net</PackageProjectUrl>
     <PackageTags>sanctions;aml;compliance;ofac;screening;fintech</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>See https://github.com/IsraelIyonsi/Sanctions.Net/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="8.0.0" PrivateAssets="All" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sanctions.Net.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />

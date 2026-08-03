@@ -4,6 +4,15 @@ namespace Sanctions.Net.Tests.Parsing;
 
 public class EuXmlParserTests
 {
+    [Fact]
+    public void Rejects_documents_containing_dtds()
+    {
+        const string xmlWithDtd = "<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY e \"v\">]><export></export>";
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(xmlWithDtd));
+
+        Assert.Throws<System.Xml.XmlException>(() => new EuXmlParser().Parse(stream, ListSource.EuConsolidated));
+    }
+
     private static SanctionsList ParseFixture()
     {
         using var stream = TestFixtures.OpenRead(TestFixtures.EuConsolidatedSample);

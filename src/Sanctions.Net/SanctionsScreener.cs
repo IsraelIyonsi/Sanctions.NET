@@ -1,3 +1,4 @@
+using Sanctions.Net.Matching;
 using Sanctions.Net.Normalization;
 using Sanctions.Net.Providers;
 
@@ -6,10 +7,14 @@ namespace Sanctions.Net;
 /// <summary>Screens names against the configured sanctions lists.</summary>
 public sealed class SanctionsScreener : IDisposable
 {
-    private readonly ScreeningOptions _options;
+    private const int FileBufferSize = 81920;
+
+    private readonly INameMatcher[] _matchers;
+    private readonly double _threshold;
     private readonly Func<CancellationToken, Task<IReadOnlyList<SanctionsList>>> _loader;
     private readonly HttpClient? _ownedHttpClient;
     private volatile ScreeningIndex _index;
+    private bool _disposed;
 
     private SanctionsScreener(
         ScreeningOptions options,
@@ -17,7 +22,8 @@ public sealed class SanctionsScreener : IDisposable
         HttpClient? ownedHttpClient,
         IReadOnlyList<SanctionsList> lists)
     {
-        _options = options;
+        _matchers = options.Matchers.ToArray();
+        _threshold = options.Threshold;
         _loader = loader;
         _ownedHttpClient = ownedHttpClient;
         _index = ScreeningIndex.Build(lists);
@@ -30,16 +36,19 @@ public sealed class SanctionsScreener : IDisposable
     public static async Task<SanctionsScreener> CreateAsync(ScreeningOptions? options = null, CancellationToken cancellationToken = default)
     {
         var effectiveOptions = options ?? new ScreeningOptions();
+        ValidateOptions(effectiveOptions);
+
+        if (effectiveOptions.Sources is not { Count: > 0 })
+        {
+            throw new ArgumentException("At least one list source is required to screen.", nameof(ScreeningOptions.Sources));
+        }
+
         var ownedHttpClient = effectiveOptions.HttpClient is null ? new HttpClient() : null;
         var httpClient = effectiveOptions.HttpClient ?? ownedHttpClient!;
 
-        Task<IReadOnlyList<SanctionsList>> LoadAllAsync(CancellationToken ct)
-        {
-            var loads = effectiveOptions.Sources
-                .Select(source => SanctionsListProviderFactory.Create(source, httpClient, effectiveOptions).LoadAsync(ct));
-
-            return WhenAllAsync(loads);
-        }
+        async Task<IReadOnlyList<SanctionsList>> LoadAllAsync(CancellationToken ct)
+            => await Task.WhenAll(effectiveOptions.Sources
+                .Select(source => SanctionsListProviderFactory.Create(source, httpClient, effectiveOptions).LoadAsync(ct))).ConfigureAwait(false);
 
         try
         {
@@ -62,15 +71,16 @@ public sealed class SanctionsScreener : IDisposable
     {
         ArgumentNullException.ThrowIfNull(files);
 
-        var effectiveOptions = options ?? new ScreeningOptions();
-
-        Task<IReadOnlyList<SanctionsList>> LoadAllAsync(CancellationToken ct)
+        if (files.Count == 0)
         {
-            var lists = files
-                .Select(file => Task.Run(() => ParseFile(file.Key, file.Value), ct));
-
-            return WhenAllAsync(lists);
+            throw new ArgumentException("At least one list file is required to screen.", nameof(files));
         }
+
+        var effectiveOptions = options ?? new ScreeningOptions();
+        ValidateOptions(effectiveOptions);
+
+        async Task<IReadOnlyList<SanctionsList>> LoadAllAsync(CancellationToken ct)
+            => await Task.WhenAll(files.Select(file => ParseFileAsync(file.Key, file.Value, ct))).ConfigureAwait(false);
 
         var parsed = await LoadAllAsync(cancellationToken).ConfigureAwait(false);
 
@@ -80,6 +90,8 @@ public sealed class SanctionsScreener : IDisposable
     /// <summary>Reloads every list from its original source and swaps the index atomically.</summary>
     public async Task UpdateAsync(CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
         var lists = await _loader(cancellationToken).ConfigureAwait(false);
 
         _index = ScreeningIndex.Build(lists);
@@ -103,7 +115,7 @@ public sealed class SanctionsScreener : IDisposable
         {
             var (score, matchedName) = BestScore(query, candidate);
 
-            if (score >= _options.Threshold)
+            if (score >= _threshold)
             {
                 matches.Add(new ScreeningMatch(
                     candidate.Entity.Source,
@@ -125,7 +137,38 @@ public sealed class SanctionsScreener : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => _ownedHttpClient?.Dispose();
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _ownedHttpClient?.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    private static void ValidateOptions(ScreeningOptions options)
+    {
+        if (options.Matchers is null)
+        {
+            throw new ArgumentNullException(nameof(ScreeningOptions.Matchers), "Matchers must not be null.");
+        }
+
+        if (options.Matchers.Count == 0)
+        {
+            throw new ArgumentException("At least one matcher is required to screen.", nameof(ScreeningOptions.Matchers));
+        }
+
+        if (options.Threshold is < ScreeningDefaults.MinScore or > ScreeningDefaults.MaxScore)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(ScreeningOptions.Threshold),
+                options.Threshold,
+                $"Threshold must be between {ScreeningDefaults.MinScore} and {ScreeningDefaults.MaxScore}.");
+        }
+    }
 
     private (double Score, string MatchedName) BestScore(NormalizedName query, ScreeningCandidate candidate)
     {
@@ -134,7 +177,7 @@ public sealed class SanctionsScreener : IDisposable
 
         foreach (var candidateName in candidate.Names)
         {
-            foreach (var matcher in _options.Matchers)
+            foreach (var matcher in _matchers)
             {
                 var score = matcher.Score(query, candidateName);
 
@@ -154,15 +197,30 @@ public sealed class SanctionsScreener : IDisposable
         return (bestScore, bestName);
     }
 
-    private static SanctionsList ParseFile(ListSource source, string path)
+    private static async Task<SanctionsList> ParseFileAsync(ListSource source, string path, CancellationToken cancellationToken)
     {
-        using var stream = File.OpenRead(path);
+        var buffer = new MemoryStream();
 
-        return SanctionsListProviderFactory.CreateParser(source).Parse(stream, source);
+        var fileStream = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            FileBufferSize,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+        await using (fileStream.ConfigureAwait(false))
+        {
+            await fileStream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+
+        buffer.Position = 0;
+        var list = SanctionsListProviderFactory.CreateParser(source).Parse(buffer, source);
+
+        return list.Entities.Count == 0
+            ? throw new EmptySanctionsListException(source, path)
+            : list;
     }
-
-    private static async Task<IReadOnlyList<SanctionsList>> WhenAllAsync(IEnumerable<Task<SanctionsList>> tasks)
-        => await Task.WhenAll(tasks).ConfigureAwait(false);
 
     private sealed record ScreeningCandidate(SanctionedEntity Entity, NormalizedName[] Names);
 

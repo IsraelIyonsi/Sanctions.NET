@@ -19,7 +19,7 @@ public sealed class UnXmlParser : ISanctionsListParser
     /// <inheritdoc />
     public SanctionsList Parse(Stream stream, ListSource source)
     {
-        var document = XDocument.Load(stream);
+        var document = SecureXml.Load(stream);
         var entities = new List<SanctionedEntity>();
         var skipped = 0;
 

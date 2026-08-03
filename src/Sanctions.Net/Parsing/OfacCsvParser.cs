@@ -10,7 +10,6 @@ public sealed class OfacCsvParser : ISanctionsListParser
     private const int NameColumn = 1;
     private const int TypeColumn = 2;
     private const int RemarksColumn = 11;
-    private const string NullFieldToken = "-0-";
     private const string IndividualTypeToken = "individual";
     private const string VesselTypeToken = "vessel";
     private const string AircraftTypeToken = "aircraft";
@@ -48,27 +47,20 @@ public sealed class OfacCsvParser : ISanctionsListParser
             return false;
         }
 
-        var id = CleanField(record[EntityNumberColumn]);
-        var name = CleanField(record[NameColumn]);
+        var id = OfacCsvFormat.Clean(record[EntityNumberColumn]);
+        var name = OfacCsvFormat.Clean(record[NameColumn]);
 
-        if (id.Length == 0 || name.Length == 0 || !id.All(char.IsAsciiDigit))
+        if (!OfacCsvFormat.IsEntityNumber(id) || name.Length == 0)
         {
             return false;
         }
 
-        var type = MapType(CleanField(record[TypeColumn]));
-        var aliases = ExtractAliases(CleanField(record[RemarksColumn]));
+        var type = MapType(OfacCsvFormat.Clean(record[TypeColumn]));
+        var aliases = ExtractAliases(OfacCsvFormat.Clean(record[RemarksColumn]));
 
         entity = new SanctionedEntity(id, name, aliases, type, source);
 
         return true;
-    }
-
-    private static string CleanField(string field)
-    {
-        var trimmed = field.Trim();
-
-        return trimmed == NullFieldToken ? string.Empty : trimmed;
     }
 
     private static EntityType MapType(string type) => type.ToLowerInvariant() switch

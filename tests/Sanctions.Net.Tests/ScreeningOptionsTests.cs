@@ -32,9 +32,20 @@ public class ScreeningOptionsTests
     [Fact]
     public void Default_urls_point_at_the_official_public_feeds()
     {
-        Assert.Equal("https://www.treasury.gov/ofac/downloads/sdn.csv", SanctionsListUrls.OfacSdn);
-        Assert.Equal("https://www.treasury.gov/ofac/downloads/consolidated/cons_prim.csv", SanctionsListUrls.OfacConsolidated);
+        Assert.Equal("https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV", SanctionsListUrls.OfacSdn);
+        Assert.Equal("https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/ALT.CSV", SanctionsListUrls.OfacSdnAlt);
+        Assert.Equal("https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/CONS_PRIM.CSV", SanctionsListUrls.OfacConsolidated);
+        Assert.Equal("https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/CONS_ALT.CSV", SanctionsListUrls.OfacConsolidatedAlt);
         Assert.Equal("https://scsanctions.un.org/resources/xml/en/consolidated.xml", SanctionsListUrls.UnConsolidated);
-        Assert.StartsWith("https://webgate.ec.europa.eu/fsd/fsf/public/files/xmlFullSanctionsList_1_1/content", SanctionsListUrls.EuConsolidated);
+        Assert.Equal("https://webgate.ec.europa.eu/fsd/fsf/public/files/xmlFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw", SanctionsListUrls.EuConsolidated);
+    }
+
+    [Fact]
+    public void Alt_url_overrides_default_to_null()
+    {
+        var options = new ScreeningOptions();
+
+        Assert.Null(options.OfacSdnAltUrl);
+        Assert.Null(options.OfacConsolidatedAltUrl);
     }
 }

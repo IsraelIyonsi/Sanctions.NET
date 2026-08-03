@@ -173,6 +173,7 @@ public class SanctionsScreenerTests
     {
         var handler = new FakeHttpMessageHandler()
             .Map(SanctionsListUrls.OfacSdn, TestFixtures.ReadBytes(TestFixtures.OfacSdnSample))
+            .Map(SanctionsListUrls.OfacSdnAlt, TestFixtures.ReadBytes(TestFixtures.OfacAltSample))
             .Map(SanctionsListUrls.UnConsolidated, TestFixtures.ReadBytes(TestFixtures.UnConsolidatedSample))
             .Map(SanctionsListUrls.EuConsolidated, TestFixtures.ReadBytes(TestFixtures.EuConsolidatedSample));
         using var httpClient = new HttpClient(handler);
@@ -195,9 +196,12 @@ public class SanctionsScreenerTests
     public async Task CreateAsync_defaults_to_all_four_sources()
     {
         var sample = TestFixtures.ReadBytes(TestFixtures.OfacSdnSample);
+        var altSample = TestFixtures.ReadBytes(TestFixtures.OfacAltSample);
         var handler = new FakeHttpMessageHandler()
             .Map(SanctionsListUrls.OfacSdn, sample)
+            .Map(SanctionsListUrls.OfacSdnAlt, altSample)
             .Map(SanctionsListUrls.OfacConsolidated, sample)
+            .Map(SanctionsListUrls.OfacConsolidatedAlt, altSample)
             .Map(SanctionsListUrls.UnConsolidated, TestFixtures.ReadBytes(TestFixtures.UnConsolidatedSample))
             .Map(SanctionsListUrls.EuConsolidated, TestFixtures.ReadBytes(TestFixtures.EuConsolidatedSample));
         using var httpClient = new HttpClient(handler);
@@ -211,7 +215,8 @@ public class SanctionsScreenerTests
     public async Task UpdateAsync_refreshes_downloaded_lists()
     {
         var handler = new FakeHttpMessageHandler()
-            .Map(SanctionsListUrls.OfacSdn, TestFixtures.ReadBytes(TestFixtures.OfacSdnSample));
+            .Map(SanctionsListUrls.OfacSdn, TestFixtures.ReadBytes(TestFixtures.OfacSdnSample))
+            .Map(SanctionsListUrls.OfacSdnAlt, TestFixtures.ReadBytes(TestFixtures.OfacAltSample));
         using var httpClient = new HttpClient(handler);
         var options = new ScreeningOptions { HttpClient = httpClient, Sources = [ListSource.OfacSdn] };
 
@@ -219,5 +224,97 @@ public class SanctionsScreenerTests
         await screener.UpdateAsync();
 
         Assert.Equal(2, handler.RequestedUrls.Count(url => url == SanctionsListUrls.OfacSdn));
+    }
+
+    [Fact]
+    public async Task Construction_rejects_an_empty_matcher_set()
+    {
+        var options = new ScreeningOptions { Matchers = [] };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateOfflineScreenerAsync(options));
+    }
+
+    [Fact]
+    public async Task Construction_rejects_null_matchers()
+    {
+        var options = new ScreeningOptions { Matchers = null! };
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => CreateOfflineScreenerAsync(options));
+    }
+
+    [Theory]
+    [InlineData(-0.1)]
+    [InlineData(100.1)]
+    [InlineData(1000)]
+    public async Task Construction_rejects_thresholds_outside_the_score_range(double threshold)
+    {
+        var options = new ScreeningOptions { Threshold = threshold };
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => CreateOfflineScreenerAsync(options));
+    }
+
+    [Theory]
+    [InlineData(ScreeningDefaults.MinScore)]
+    [InlineData(ScreeningDefaults.MaxScore)]
+    public async Task Construction_accepts_boundary_thresholds(double threshold)
+    {
+        using var screener = await CreateOfflineScreenerAsync(new ScreeningOptions { Threshold = threshold });
+
+        Assert.NotNull(screener);
+    }
+
+    [Fact]
+    public async Task CreateAsync_rejects_an_empty_source_set()
+    {
+        using var httpClient = new HttpClient(new FakeHttpMessageHandler());
+        var options = new ScreeningOptions { HttpClient = httpClient, Sources = [] };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => SanctionsScreener.CreateAsync(options));
+    }
+
+    [Fact]
+    public async Task CreateFromFilesAsync_rejects_an_empty_file_set()
+        => await Assert.ThrowsAsync<ArgumentException>(
+            () => SanctionsScreener.CreateFromFilesAsync(new Dictionary<ListSource, string>()));
+
+    [Fact]
+    public async Task CreateFromFilesAsync_refuses_a_file_that_parses_to_zero_entities()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"sanctions-net-empty-{Guid.NewGuid():N}.csv");
+
+        try
+        {
+            await File.WriteAllLinesAsync(tempPath, ["garbage row", "another,short"]);
+
+            var exception = await Assert.ThrowsAsync<Sanctions.Net.Providers.EmptySanctionsListException>(
+                () => SanctionsScreener.CreateFromFilesAsync(
+                    new Dictionary<ListSource, string> { [ListSource.OfacSdn] = tempPath }));
+
+            Assert.Equal(ListSource.OfacSdn, exception.List);
+        }
+        finally
+        {
+            File.Delete(tempPath);
+        }
+    }
+
+    [Fact]
+    public async Task Screener_is_immune_to_later_mutation_of_the_matcher_list()
+    {
+        var matchers = new List<Sanctions.Net.Matching.INameMatcher> { new ExactNormalizedMatcher() };
+        using var screener = await CreateOfflineScreenerAsync(new ScreeningOptions { Matchers = matchers });
+
+        matchers.Clear();
+
+        Assert.True(screener.Screen("HERMANN").IsMatch);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_throws_after_dispose()
+    {
+        var screener = await CreateOfflineScreenerAsync();
+        screener.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => screener.UpdateAsync());
     }
 }
