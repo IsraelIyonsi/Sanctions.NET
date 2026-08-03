@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RootNamespace>Sanctions.Net</RootNamespace>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageId>Sanctions.Net</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Israel Iyonsi</Authors>
+    <Description>Sanctions name-screening for .NET against the OFAC SDN, OFAC Consolidated (non-SDN), UN Security Council and EU consolidated financial sanctions lists. Zero external dependencies, offline-capable, composable exact and fuzzy (Jaro-Winkler) matchers.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/IsraelIyonsi/Sanctions.Net</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/IsraelIyonsi/Sanctions.Net</PackageProjectUrl>
+    <PackageTags>sanctions;aml;compliance;ofac;screening;fintech</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

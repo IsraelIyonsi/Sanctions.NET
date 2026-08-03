@@ -1,0 +1,223 @@
+using Sanctions.Net.Matching;
+
+namespace Sanctions.Net.Tests;
+
+public class SanctionsScreenerTests
+{
+    private static Task<SanctionsScreener> CreateOfflineScreenerAsync(ScreeningOptions? options = null)
+        => SanctionsScreener.CreateFromFilesAsync(
+            new Dictionary<ListSource, string>
+            {
+                [ListSource.OfacSdn] = TestFixtures.PathOf(TestFixtures.OfacSdnSample),
+                [ListSource.UnConsolidated] = TestFixtures.PathOf(TestFixtures.UnConsolidatedSample),
+                [ListSource.EuConsolidated] = TestFixtures.PathOf(TestFixtures.EuConsolidatedSample),
+            },
+            options);
+
+    [Fact]
+    public async Task CreateFromFilesAsync_surfaces_parse_reports_per_source()
+    {
+        using var screener = await CreateOfflineScreenerAsync();
+
+        Assert.Equal(3, screener.ParseReports.Count);
+        Assert.Equal(2, screener.ParseReports[ListSource.OfacSdn].SkippedCount);
+        Assert.Equal(2, screener.ParseReports[ListSource.UnConsolidated].SkippedCount);
+        Assert.Equal(1, screener.ParseReports[ListSource.EuConsolidated].SkippedCount);
+    }
+
+    [Fact]
+    public async Task Screen_matches_a_reordered_name_through_an_alias_at_full_score()
+    {
+        using var screener = await CreateOfflineScreenerAsync();
+
+        var result = screener.Screen("Ayman al-Zawahiri");
+
+        Assert.True(result.IsMatch);
+        var ofacMatch = result.Matches.Single(m => m.ListEntryId == "2676");
+        Assert.Equal(ScreeningDefaults.MaxScore, ofacMatch.Score);
+        Assert.Equal(ListSource.OfacSdn, ofacMatch.ListSource);
+        Assert.Equal(EntityType.Individual, ofacMatch.EntityType);
+        Assert.Contains("ABU AL-MU'IZ", ofacMatch.Aliases);
+    }
+
+    [Theory]
+    [InlineData("Jose Luis Nunez Santana", "6749")]
+    [InlineData("José Luis NUÑEZ SANTANA", "6749")]
+    [InlineData("NUÑEZ SANTANA, José Luis", "6749")]
+    [InlineData("The Base", "QDe.004")]
+    [InlineData("ROSOBORONEXPORT JSC", "EU.34.56")]
+    [InlineData("rosoboroneksport oao", "EU.34.56")]
+    [InlineData("O'Brien Shipping Ltd", "16123")]
+    [InlineData("HERMANN", "7412")]
+    [InlineData("أيمن محمد ربيع الظواهري", "QDi.006")]
+    public async Task Screen_matches_diacritics_aliases_and_non_latin_variants(string query, string expectedId)
+    {
+        using var screener = await CreateOfflineScreenerAsync();
+
+        var result = screener.Screen(query);
+
+        Assert.True(result.IsMatch);
+        Assert.Contains(result.Matches, m => m.ListEntryId == expectedId && m.Score == ScreeningDefaults.MaxScore);
+    }
+
+    [Fact]
+    public async Task Screen_reports_the_specific_name_variant_that_matched()
+    {
+        using var screener = await CreateOfflineScreenerAsync();
+
+        var match = screener.Screen("The Base").Matches.Single(m => m.ListEntryId == "QDe.004");
+
+        Assert.Equal("The Base", match.MatchedName);
+    }
+
+    [Fact]
+    public async Task Screen_scores_close_misspellings_between_threshold_and_full_score()
+    {
+        using var screener = await CreateOfflineScreenerAsync();
+
+        var result = screener.Screen("Ayman al-Zawahiry");
+        var match = result.Matches.Single(m => m.ListEntryId == "2676");
+
+        Assert.InRange(match.Score, ScreeningDefaults.DefaultThreshold, ScreeningDefaults.MaxScore - double.Epsilon);
+    }
+
+    [Fact]
+    public async Task Screen_orders_matches_by_score_descending()
+    {
+        using var screener = await CreateOfflineScreenerAsync();
+
+        var result = screener.Screen("Ayman al-Zawahiri");
+
+        Assert.True(result.Matches.Count >= 2);
+        Assert.Equal(result.Matches.OrderByDescending(m => m.Score).Select(m => m.Score), result.Matches.Select(m => m.Score));
+    }
+
+    [Theory]
+    [InlineData("John Doe")]
+    [InlineData("Completely Unrelated Name")]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("!!!")]
+    public async Task Screen_returns_no_match_for_unrelated_or_empty_queries(string query)
+    {
+        using var screener = await CreateOfflineScreenerAsync();
+
+        var result = screener.Screen(query);
+
+        Assert.False(result.IsMatch);
+        Assert.Empty(result.Matches);
+    }
+
+    [Fact]
+    public async Task Screen_handles_very_long_names_without_throwing()
+    {
+        using var screener = await CreateOfflineScreenerAsync();
+        var longName = string.Join(" ", Enumerable.Repeat("Wolfeschlegelsteinhausenbergerdorff", 60));
+
+        var result = screener.Screen(longName);
+
+        Assert.False(result.IsMatch);
+    }
+
+    [Fact]
+    public async Task Custom_threshold_filters_out_fuzzy_matches()
+    {
+        using var screener = await CreateOfflineScreenerAsync(new ScreeningOptions { Threshold = ScreeningDefaults.MaxScore });
+
+        var result = screener.Screen("Ayman al-Zawahiry");
+
+        Assert.False(result.IsMatch);
+    }
+
+    [Fact]
+    public async Task Exact_only_matcher_configuration_misses_reordered_names()
+    {
+        var exactOnly = new ScreeningOptions { Matchers = [new ExactNormalizedMatcher()] };
+        using var exactScreener = await CreateOfflineScreenerAsync(exactOnly);
+        using var defaultScreener = await CreateOfflineScreenerAsync();
+
+        Assert.False(exactScreener.Screen("Ayman Zawahiri").IsMatch);
+        Assert.True(defaultScreener.Screen("Ayman Zawahiri").IsMatch);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_picks_up_changes_to_the_underlying_files()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"sanctions-net-{Guid.NewGuid():N}.csv");
+        const string originalRow = "1001,\"DOE, John\",\"individual\",\"TEST\",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0-";
+        const string addedRow = "1002,\"ROE, Jane\",\"individual\",\"TEST\",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0-";
+
+        try
+        {
+            await File.WriteAllLinesAsync(tempPath, [originalRow]);
+            using var screener = await SanctionsScreener.CreateFromFilesAsync(
+                new Dictionary<ListSource, string> { [ListSource.OfacSdn] = tempPath });
+
+            Assert.True(screener.Screen("John Doe").IsMatch);
+            Assert.False(screener.Screen("Jane Roe").IsMatch);
+
+            await File.WriteAllLinesAsync(tempPath, [originalRow, addedRow]);
+            await screener.UpdateAsync();
+
+            Assert.True(screener.Screen("Jane Roe").IsMatch);
+            Assert.Equal(2, screener.ParseReports[ListSource.OfacSdn].ParsedCount);
+        }
+        finally
+        {
+            File.Delete(tempPath);
+        }
+    }
+
+    [Fact]
+    public async Task CreateAsync_downloads_every_enabled_source_and_screens_across_them()
+    {
+        var handler = new FakeHttpMessageHandler()
+            .Map(SanctionsListUrls.OfacSdn, TestFixtures.ReadBytes(TestFixtures.OfacSdnSample))
+            .Map(SanctionsListUrls.UnConsolidated, TestFixtures.ReadBytes(TestFixtures.UnConsolidatedSample))
+            .Map(SanctionsListUrls.EuConsolidated, TestFixtures.ReadBytes(TestFixtures.EuConsolidatedSample));
+        using var httpClient = new HttpClient(handler);
+        var options = new ScreeningOptions
+        {
+            HttpClient = httpClient,
+            Sources = [ListSource.OfacSdn, ListSource.UnConsolidated, ListSource.EuConsolidated],
+        };
+
+        using var screener = await SanctionsScreener.CreateAsync(options);
+
+        Assert.Equal(3, screener.ParseReports.Count);
+        Assert.True(screener.Screen("Aisha Muammar QADHAFI").IsMatch);
+        Assert.Contains(SanctionsListUrls.OfacSdn, handler.RequestedUrls);
+        Assert.Contains(SanctionsListUrls.UnConsolidated, handler.RequestedUrls);
+        Assert.Contains(SanctionsListUrls.EuConsolidated, handler.RequestedUrls);
+    }
+
+    [Fact]
+    public async Task CreateAsync_defaults_to_all_four_sources()
+    {
+        var sample = TestFixtures.ReadBytes(TestFixtures.OfacSdnSample);
+        var handler = new FakeHttpMessageHandler()
+            .Map(SanctionsListUrls.OfacSdn, sample)
+            .Map(SanctionsListUrls.OfacConsolidated, sample)
+            .Map(SanctionsListUrls.UnConsolidated, TestFixtures.ReadBytes(TestFixtures.UnConsolidatedSample))
+            .Map(SanctionsListUrls.EuConsolidated, TestFixtures.ReadBytes(TestFixtures.EuConsolidatedSample));
+        using var httpClient = new HttpClient(handler);
+
+        using var screener = await SanctionsScreener.CreateAsync(new ScreeningOptions { HttpClient = httpClient });
+
+        Assert.Equal(4, screener.ParseReports.Count);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_refreshes_downloaded_lists()
+    {
+        var handler = new FakeHttpMessageHandler()
+            .Map(SanctionsListUrls.OfacSdn, TestFixtures.ReadBytes(TestFixtures.OfacSdnSample));
+        using var httpClient = new HttpClient(handler);
+        var options = new ScreeningOptions { HttpClient = httpClient, Sources = [ListSource.OfacSdn] };
+
+        using var screener = await SanctionsScreener.CreateAsync(options);
+        await screener.UpdateAsync();
+
+        Assert.Equal(2, handler.RequestedUrls.Count(url => url == SanctionsListUrls.OfacSdn));
+    }
+}
