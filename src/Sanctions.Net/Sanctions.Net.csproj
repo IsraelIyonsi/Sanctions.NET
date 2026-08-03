@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -18,11 +18,11 @@
     <Copyright>Copyright (c) 2026 Israel Iyonsi</Copyright>
     <Description>Sanctions name-screening for .NET against the OFAC SDN, OFAC Consolidated (non-SDN), UN Security Council and EU consolidated financial sanctions lists. Zero external dependencies, offline-capable, composable exact and fuzzy (Jaro-Winkler) matchers.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/IsraelIyonsi/Sanctions.Net</RepositoryUrl>
-    <PackageProjectUrl>https://github.com/IsraelIyonsi/Sanctions.Net</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/IsraelIyonsi/Sanctions.NET</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/IsraelIyonsi/Sanctions.NET</PackageProjectUrl>
     <PackageTags>sanctions;aml;compliance;ofac;screening;fintech</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageReleaseNotes>See https://github.com/IsraelIyonsi/Sanctions.Net/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <PackageReleaseNotes>See https://github.com/IsraelIyonsi/Sanctions.NET/blob/main/CHANGELOG.md</PackageReleaseNotes>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 

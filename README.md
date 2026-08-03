@@ -7,6 +7,8 @@ There is no good open-source sanctions screening library in .NET. Compliance eng
 ## Quickstart
 
 ```csharp
+using Sanctions.Net;
+
 var screener = await SanctionsScreener.CreateAsync(); // downloads the lists
 ScreeningResult result = screener.Screen("Ayman al-Zawahiri");
 
@@ -60,6 +62,9 @@ Scoring is the best result across the enabled matchers, per name variant (primar
 All three run by default. Compose your own set:
 
 ```csharp
+using Sanctions.Net;
+using Sanctions.Net.Matching;
+
 var options = new ScreeningOptions
 {
     Matchers = [new ExactNormalizedMatcher(), new TokenSortMatcher()],
