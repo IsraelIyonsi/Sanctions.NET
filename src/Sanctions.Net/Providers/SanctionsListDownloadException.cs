@@ -22,7 +22,10 @@ public sealed class SanctionsListDownloadException : Exception
     /// <summary>The list that failed to download.</summary>
     public ListSource List { get; }
 
-    /// <summary>The URL that was requested, including any query string.</summary>
+    /// <summary>
+    /// The URL that was requested, including any query string or access token; the exception message
+    /// is sanitized, but this raw value is not, so avoid logging it where tokens must not appear.
+    /// </summary>
     public string Url { get; }
 
     private static string BuildMessage(ListSource list, string url)

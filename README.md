@@ -72,7 +72,9 @@ var options = new ScreeningOptions
 };
 ```
 
-Normalization (shared by every matcher) lowercases, folds diacritics and combining marks, removes apostrophes, converts remaining punctuation to spaces and collapses whitespace. Non-Latin scripts (Arabic, Cyrillic, CJK) pass through and match exactly against original-script aliases carried on the lists.
+Normalization (shared by every matcher) lowercases, folds diacritics and combining marks, removes apostrophes, converts remaining punctuation to spaces and collapses whitespace. Invisible and format characters (zero-width spaces, joiners, the BOM, soft hyphen, word joiner, bidirectional controls and blank-rendering fillers such as the Hangul fillers) are stripped rather than treated as separators, so an evader cannot split a name with hidden characters to slip past exact or token-sort matching. Non-Latin scripts (Arabic, Cyrillic, CJK) pass through and match exactly against original-script aliases carried on the lists.
+
+Known limitation: only Basic Multilingual Plane invisible characters are stripped. Astral-plane (supplementary) invisible code points such as the Unicode tag characters (U+E0000..U+E007F) and the variation-selector supplement (U+E0100..U+E01EF) are not yet handled; codepoint-aware normalization is planned for 0.2.
 
 ## Offline / air-gapped mode
 

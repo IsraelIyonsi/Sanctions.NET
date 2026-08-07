@@ -24,7 +24,14 @@ public static class NameNormalizer
 
         foreach (var ch in decomposed)
         {
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark)
+            var category = CharUnicodeInfo.GetUnicodeCategory(ch);
+            var strippableCategory = category is UnicodeCategory.NonSpacingMark
+                                             or UnicodeCategory.SpacingCombiningMark
+                                             or UnicodeCategory.EnclosingMark
+                                             or UnicodeCategory.Format
+                                             or UnicodeCategory.Control;
+
+            if ((!char.IsWhiteSpace(ch) && strippableCategory) || IsBmpDefaultIgnorable(ch))
             {
                 continue;
             }
@@ -108,6 +115,24 @@ public static class NameNormalizer
 
         return builder.ToString();
     }
+
+    // BMP Default_Ignorable_Code_Point characters that render blank. Most are OtherLetter
+    // (Hangul fillers) or unassigned/reserved, so the NonSpacingMark/Format/Control/mark skip
+    // does not catch them; U+17B4..U+17B5 are NonSpacingMark and already covered, listed here
+    // for a complete Default_Ignorable set. Left in place they embed an invisible glyph inside
+    // a token and defeat exact matching. Astral-plane default-ignorables (tag characters,
+    // variation-selector supplement) are the documented 0.2 codepoint-awareness item and are
+    // intentionally not handled here.
+    private static bool IsBmpDefaultIgnorable(char ch) => ch switch
+    {
+        >= (char)0x115F and <= (char)0x1160 => true,
+        >= (char)0x17B4 and <= (char)0x17B5 => true,
+        (char)0x2065 => true,
+        (char)0x3164 => true,
+        (char)0xFFA0 => true,
+        >= (char)0xFFF0 and <= (char)0xFFF8 => true,
+        _ => false,
+    };
 
     private static string? FoldSpecial(char lower) => lower switch
     {

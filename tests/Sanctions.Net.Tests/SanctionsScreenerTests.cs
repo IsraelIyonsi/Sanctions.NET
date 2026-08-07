@@ -317,4 +317,54 @@ public class SanctionsScreenerTests
 
         await Assert.ThrowsAsync<ObjectDisposedException>(() => screener.UpdateAsync());
     }
+
+    [Fact]
+    public async Task Screen_matches_an_alt_only_alias_end_to_end_at_full_score()
+    {
+        var handler = new FakeHttpMessageHandler()
+            .Map(SanctionsListUrls.OfacSdn, TestFixtures.ReadBytes(TestFixtures.OfacSdnSample))
+            .Map(SanctionsListUrls.OfacSdnAlt, TestFixtures.ReadBytes(TestFixtures.OfacAltSample));
+        using var httpClient = new HttpClient(handler);
+        var options = new ScreeningOptions { HttpClient = httpClient, Sources = [ListSource.OfacSdn] };
+
+        using var screener = await SanctionsScreener.CreateAsync(options);
+
+        var result = screener.Screen("ANGLO CARIBBEAN COMPANY");
+
+        Assert.True(result.IsMatch);
+        var match = result.Matches.Single(m => m.ListEntryId == "173");
+        Assert.Equal(ScreeningDefaults.MaxScore, match.Score);
+        Assert.Equal("ANGLO CARIBBEAN COMPANY", match.MatchedName);
+        Assert.Contains("ANGLO CARIBBEAN COMPANY", match.Aliases);
+    }
+
+    [Fact]
+    public async Task Screen_stays_correct_while_the_index_is_refreshed_concurrently()
+    {
+        using var screener = await CreateOfflineScreenerAsync();
+        using var cancellation = new CancellationTokenSource();
+
+        var refresher = Task.Run(async () =>
+        {
+            for (var i = 0; i < 25; i++)
+            {
+                await screener.UpdateAsync();
+            }
+
+            cancellation.Cancel();
+        });
+
+        var screeners = Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+        {
+            while (!cancellation.IsCancellationRequested)
+            {
+                var result = screener.Screen("Ayman al-Zawahiri");
+
+                Assert.Contains(result.Matches, m => m.ListEntryId == "2676" && m.Score == ScreeningDefaults.MaxScore);
+            }
+        })).ToArray();
+
+        await refresher;
+        await Task.WhenAll(screeners);
+    }
 }

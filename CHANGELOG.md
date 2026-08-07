@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-08-07
+
+### Security
+
+- Invisible and format characters are now stripped during name normalization instead of being converted to token separators. Zero-width space (U+200B), ZWNJ (U+200C), ZWJ (U+200D), BOM/ZWNBSP (U+FEFF), soft hyphen (U+00AD), word joiner (U+2060), the LRM/RLM marks and the LRE/RLE/PDF/LRO/RLO bidirectional controls, NUL and other non-whitespace control characters no longer split a name. Also stripped are BMP Default_Ignorable code points that render blank but are not format or control characters, including the Hangul fillers (U+115F, U+1160, U+3164, U+FFA0) and reserved ignorables (U+2065, U+FFF0..U+FFF8). Previously a hidden character injected into a name (for example `Vladi<ZWSP>mir` or `HER<U+3164>MANN`) normalized to `vladi mir` / `her<U+3164>mann` and scored 0 under the exact-normalized and token-sort matchers, a silent false negative and a sanctions-evasion vector. Exact and token-sort matching now resist injection via zero-width, format, bidi, control, combining-mark, and invisible-filler (including Hangul filler) BMP code points. Astral-plane invisible characters (tag characters U+E0000..U+E007F, variation-selector supplement U+E0100..U+E01EF) remain a known limitation tracked for 0.2. Genuine whitespace control characters (tab, newline) still separate tokens.
+
+### Added
+
+- Table-driven normalization and matcher tests covering each invisible, format and control character end to end through the exact-normalized, token-sort and Jaro-Winkler matchers.
+- A screener-level test that an OFAC alternate-name (ALT.CSV) alias, carried only by the ALT feed, matches through the public `Screen` API at full score in download mode.
+- A concurrency test that screens on eight tasks while the in-memory index is refreshed repeatedly via `UpdateAsync`, asserting no exceptions and no lost matches.
+
 ## [0.1.0] - 2026-08-03
 
 ### Added
